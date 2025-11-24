@@ -1,0 +1,1567 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>الخريطة التفاعلية لعضوية الدول في المجموعات المالية</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <style>
+    :root{
+      --fatf:#c62828;   /* مجموعة العمل المالي فاتف*/
+      --egmont:#1565c0; /* الإيقمونت */
+      --mena:#8e24aa;   /* المينافاتف */
+      --two:#f6b400;    /* عضوية في مجموعتين */
+      --three:#2e7d32;  /* عضوية في المجموعات الثلاث */
+      --none:#bdbdbd;   /* غير عضو */
+      --gray-list: #757575; /* القائمة الرمادية */
+      --black-list: #212121; /* القائمة السوداء */
+      --background: #f6f7f9;
+      --text: #1f2937;
+      --card: #ffffff;
+      --border: #e5e7eb;
+    }
+    
+    *{box-sizing:border-box; -webkit-tap-highlight-color: transparent;}
+    
+    html,body{
+      height:100%;margin:0;
+      font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Noto Naskh Arabic","Noto Sans Arabic",Tahoma,Arial,sans-serif;
+      background:var(--background);color:var(--text); touch-action: manipulation;
+    }
+    
+    #map{height:70vh;width:100%; transition: height 0.3s ease; position: relative;}
+    
+    .countries-list{
+      height:30vh;
+      overflow-y:auto;
+      padding:15px;
+      background:var(--card);
+      border-top:2px solid var(--border); 
+      transition: height 0.3s ease;
+      /* إصلاحات التمرير للآيباد */
+      -webkit-overflow-scrolling: touch;
+      overflow-scrolling: touch;
+      overscroll-behavior: contain;
+    }
+    
+    .countries-section{margin-bottom:15px}
+    
+    .section-title{
+      font-size:16px;
+      font-weight:bold;
+      margin-bottom:8px;
+      padding:10px 15px;
+      background: #f8f9fa;
+      border-radius:8px;
+      border-right:4px solid;
+      color:var(--text);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+    
+    .section-title:hover {
+      background: #e9ecef;
+    }
+    
+    .section-title.fatf{border-color:var(--fatf);color:var(--fatf)}
+    .section-title.egmont{border-color:var(--egmont);color:var(--egmont)}
+    .section-title.mena{border-color:var(--mena);color:var(--mena)}
+    .section-title.gray-list{border-color:var(--gray-list);color:var(--gray-list)}
+    .section-title.black-list{border-color:var(--black-list);color:var(--black-list)}
+    
+    .section-icon {
+      transition: transform 0.3s ease;
+    }
+    
+    .section-title.active .section-icon {
+      transform: rotate(180deg);
+    }
+    
+    .countries-grid{
+      display:grid;
+      grid-template-columns:repeat(auto-fill, minmax(160px, 1fr));
+      gap:6px;
+      max-height: 0;
+      overflow: hidden;
+      transition: max-height 0.3s ease, padding 0.3s ease;
+      transform: translateZ(0); /* تحسين الأداء للآيباد */
+    }
+    
+    .countries-section.active .countries-grid {
+      max-height: 500px;
+      padding: 10px 0;
+    }
+    
+    .country-item{
+      padding:6px 10px;
+      background:#f8f9fa;
+      border-radius:6px;
+      border-right:3px solid;
+      font-size:14px;
+      transition: all 0.2s ease;
+      cursor: pointer;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    
+    .country-item:hover {
+      transform: translateX(-3px);
+      background: #e9ecef;
+    }
+    
+    .country-item.fatf{border-color:var(--fatf)}
+    .country-item.egmont{border-color:var(--egmont)}
+    .country-item.mena{border-color:var(--mena)}
+    .country-item.gray-list{border-color:var(--gray-list)}
+    .country-item.black-list{border-color:var(--black-list)}
+    
+    .country-badges {
+      display: flex;
+      gap: 4px;
+    }
+    
+    .badge {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+    }
+    
+    .badge.fatf { background-color: var(--fatf); }
+    .badge.egmont { background-color: var(--egmont); }
+    .badge.mena { background-color: var(--mena); }
+    .badge.gray-list { background-color: var(--gray-list); }
+    .badge.black-list { background-color: var(--black-list); }
+
+    .panel{
+      position:absolute;
+      top:10px;
+      right:10px;
+      z-index:1000;
+      background:var(--card);
+      border:1px solid var(--border);
+      border-radius:12px;
+      box-shadow:0 4px 18px rgba(0,0,0,.08);
+      padding:14px;
+      max-width:340px;
+      max-height: 65vh; /* جعل القائمة أقصر */
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      overflow-scrolling: touch;
+      overscroll-behavior: contain;
+      transition: transform 0.25s ease, opacity 0.25s ease;
+    }
+    
+    .panel.hidden{
+      transform: translateX(110%);
+      opacity:0;
+      pointer-events:none;
+    }
+
+    .hdr{display:flex;align-items:center;gap:10px;margin-bottom:8px}
+    
+    .logos{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+    
+    .logo{
+      display:inline-flex;
+      align-items:center;
+      gap:6px;
+      border:1px solid var(--border);
+      padding:4px 8px;
+      border-radius:999px;
+      background:var(--card);
+      font-weight:700;
+      font-size: 12px;
+    }
+    
+    .logo svg{width:18px;height:18px}
+    
+    h3{margin:6px 0 8px 0;font-size:16px;text-align:center}
+    
+    .legend{display:grid;grid-template-columns:1fr;gap:6px;margin:8px 0}
+    
+    .legend-item{display:flex;align-items:center;gap:8px}
+    
+    .sw{width:18px;height:18px;border-radius:4px;border:1px solid var(--border)}
+    
+    .stats{margin-top:10px;padding-top:10px;border-top:1px solid #eee;font-size:13px}
+    
+    .stat-item{display:flex;justify-content:space-between;margin:4px 0}
+    
+    .credits{margin-top:10px;padding-top:10px;border-top:1px solid #eee;font-size:12px;color:#555;text-align:center}
+    
+    .search{display:flex;gap:6px;margin:6px 0}
+    
+    .search input{
+      flex:1;
+      border:1px solid #ddd;
+      border-radius:8px;
+      padding:6px 8px;
+      font-size:16px;
+    }
+    
+    .search input:focus {
+      outline: none;
+      border-color: #1565c0;
+      box-shadow: 0 0 0 2px rgba(21, 101, 192, 0.1);
+    }
+    
+    .search button, .panel-toggle, .reset-zoom{
+      border:1px solid #ddd;
+      border-radius:8px;
+      padding:6px 10px;
+      background:#fff;
+      cursor:pointer;
+      font-size:16px;
+      transition: all 0.2s ease;
+    }
+    
+    .search button:hover, .panel-toggle:hover, .reset-zoom:hover {
+      background: #f8f9fa;
+      transform: translateY(-1px);
+    }
+    
+    .mode{display:flex;gap:6px;flex-wrap:wrap;margin-top:4px}
+    
+    .mode select{border:1px solid #ddd;border-radius:8px;padding:6px 8px;background:#fff; font-size:16px;}
+
+    .panel-toggle{
+      position:absolute;
+      top:10px;
+      right:10px;
+      z-index:1100;
+      padding:6px 10px;
+      border-radius:999px;
+      border:1px solid var(--border);
+      background:var(--card);
+      cursor:pointer;
+      font-size:14px;
+      box-shadow:0 2px 8px rgba(0,0,0,0.12);
+    }
+
+    .reset-zoom {
+      position:absolute;
+      top:10px;
+      left:10px;
+      z-index:1100;
+      padding:6px 10px;
+      border-radius:999px;
+      border:1px solid var(--border);
+      background:var(--card);
+      cursor:pointer;
+      font-size:14px;
+      box-shadow:0 2px 8px rgba(0,0,0,0.12);
+    }
+
+    /* تعريفات المجموعات */
+    .definitions {
+      margin: 15px 0;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+    }
+    
+    .definition-header {
+      width: 100%;
+      padding: 12px;
+      background: #f8f9fa;
+      border: none;
+      text-align: right;
+      font-weight: bold;
+      cursor: pointer;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      transition: background 0.2s ease;
+    }
+    
+    .definition-header:hover {
+      background: #e9ecef;
+    }
+    
+    .definition-content {
+      padding: 0 15px;
+      max-height: 0;
+      overflow: hidden;
+      transition: max-height 0.3s ease, padding 0.3s ease;
+      background: var(--card);
+    }
+    
+    .definition-group.active .definition-content {
+      padding: 15px;
+      max-height: 500px;
+    }
+    
+    .definition-icon {
+      transition: transform 0.3s ease;
+    }
+    
+    .definition-group.active .definition-icon {
+      transform: rotate(180deg);
+    }
+    
+    .definition-content p {
+      margin: 0 0 10px 0;
+      font-size: 14px;
+      line-height: 1.6;
+      color: #555;
+    }
+    
+    .definition-content ul {
+      margin: 0;
+      padding-right: 20px;
+    }
+    
+    .definition-content li {
+      margin-bottom: 5px;
+      font-size: 13px;
+    }
+
+    /* قسم قوائم فاتف للرصد - التصميم الجديد */
+    .fatf-lists {
+      margin: 15px 0;
+    }
+    
+    .fatf-list-section {
+      margin-bottom: 12px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+    }
+    
+    .fatf-list-header {
+      width: 100%;
+      padding: 12px 15px;
+      background: #f8f9fa;
+      border: none;
+      text-align: right;
+      font-weight: bold;
+      cursor: pointer;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      transition: all 0.2s ease;
+    }
+    
+    .fatf-list-header:hover {
+      background: #e9ecef;
+    }
+    
+    .fatf-list-header.gray {
+      border-right: 4px solid var(--gray-list);
+    }
+    
+    .fatf-list-header.black {
+      border-right: 4px solid var(--black-list);
+    }
+    
+    .fatf-list-content {
+      max-height: 0;
+      overflow: hidden;
+      transition: max-height 0.3s ease;
+      background: var(--card);
+    }
+    
+    .fatf-list-section.active .fatf-list-content {
+      max-height: 400px;
+      overflow-y: auto;
+    }
+    
+    .fatf-list-icon {
+      transition: transform 0.3s ease;
+      margin-left: 8px;
+    }
+    
+    .fatf-list-section.active .fatf-list-icon {
+      transform: rotate(180deg);
+    }
+    
+    .list-count {
+      background: rgba(0,0,0,0.1);
+      padding: 2px 8px;
+      border-radius: 12px;
+      font-size: 12px;
+      margin-right: 8px;
+    }
+    
+    .list-item {
+      padding: 12px 15px;
+      border-bottom: 1px solid #f0f0f0;
+      transition: background 0.2s ease;
+    }
+    
+    .list-item:last-child {
+      border-bottom: none;
+    }
+    
+    .list-item:hover {
+      background: #f8f9fa;
+    }
+    
+    .list-item-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 5px;
+    }
+    
+    .list-item-title {
+      font-weight: bold;
+      font-size: 14px;
+      color: var(--text);
+    }
+
+    /* تحسينات للوضع المحمول */
+    @media (max-width: 768px) {
+      .panel{max-width:300px; padding:12px;}
+      h3{font-size:15px;}
+      .countries-grid{grid-template-columns:repeat(auto-fill, minmax(140px, 1fr));}
+      #map{height:60vh;}
+      .countries-list{height:40vh;}
+      
+      .logo {
+        font-size: 11px;
+        padding: 3px 6px;
+      }
+      
+      .fatf-list-content {
+        max-height: 300px;
+      }
+    }
+    
+    @media (max-width: 480px) {
+      .panel{max-width:280px;}
+      .countries-grid{grid-template-columns:1fr;}
+    }
+
+    /* تحسينات الأداء */
+    .loading {
+      display: none;
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      background: rgba(255,255,255,0.9);
+      padding: 20px;
+      border-radius: 8px;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+      z-index: 2000;
+    }
+
+    .notification {
+      position: fixed;
+      top: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #2e7d32;
+      color: white;
+      padding: 12px 20px;
+      border-radius: 8px;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+      z-index: 2000;
+      opacity: 0;
+      transition: opacity 0.3s ease;
+    }
+
+    .notification.show {
+      opacity: 1;
+    }
+  </style>
+</head>
+<body>
+  <!-- مؤشر التحميل -->
+  <div class="loading" id="loadingIndicator">
+    جاري تحميل البيانات...
+  </div>
+
+  <!-- إشعارات -->
+  <div class="notification" id="notification"></div>
+
+  <div id="map">
+    <!-- زر استعادة الحجم الطبيعي للخريطة -->
+    <button id="resetZoom" class="reset-zoom">استعادة الحجم الطبيعي</button>
+  </div>
+
+  <!-- زر إظهار/إخفاء اللوحة -->
+  <button id="togglePanel" class="panel-toggle">إخفاء القائمة</button>
+
+  <div class="countries-list" id="countriesList">
+    <!-- سيتم ملء هذا القسم تلقائياً بالدول -->
+  </div>
+
+  <aside class="panel" dir="rtl">
+    <div class="hdr">
+      <h3>الخريطة التفاعلية لعضوية الدول في المجموعات المالية</h3>
+    </div>
+
+    <div class="logos" aria-label="شعارات المجموعات">
+      <span class="logo" title="FATF">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="var(--fatf)"/></svg>
+        فاتف
+      </span>
+      <span class="logo" title="Egmont Group">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4" fill="var(--egmont)"/></svg>
+        إيقمونت
+      </span>
+      <span class="logo" title="MENAFATF">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 22 12 12 22 2 12 12 2Z" fill="var(--mena)"/></svg>
+        مينا فاتف
+      </span>
+    </div>
+
+    <div class="legend">
+      <div class="legend-item"><span class="sw" style="background:var(--fatf)"></span><span>مجموعة العمل المالي فاتف فقط </span></div>
+      <div class="legend-item"><span class="sw" style="background:var(--egmont)"></span><span>مجموعة الإيقمونت فقط</span></div>
+      <div class="legend-item"><span class="sw" style="background:var(--mena)"></span><span>مجموعة المينافاتف</span></div>
+      <div class="legend-item"><span class="sw" style="background:var(--two)"></span><span>عضو في مجموعتين</span></div>
+      <div class="legend-item"><span class="sw" style="background:var(--three)"></span><span>عضو في المجموعات الثلاث</span></div>
+      <div class="legend-item"><span class="sw" style="background:var(--gray-list)"></span><span>القائمة الرمادية (فاتف)</span></div>
+      <div class="legend-item"><span class="sw" style="background:var(--black-list)"></span><span>القائمة السوداء (فاتف)</span></div>
+    </div>
+
+    <div class="stats">
+      <div class="stat-item"><span>عدد أعضاء مجموعة العمل المالي (فاتف):</span><span id="fatf-count">40 دولة</span></div>
+      <div class="stat-item"><span>عدد أعضاء مجموعة الإيقمونت:</span><span id="egmont-count">182 دولة</span></div>
+      <div class="stat-item"><span>عدد أعضاء مجموعة المينافاتف:</span><span id="mena-count">21 دولة</span></div>
+      <div class="stat-item"><span>عدد الدول في مجموعتين:</span><span id="two-count">0 دولة</span></div>
+      <div class="stat-item"><span>عدد الدول في المجموعات الثلاث:</span><span id="three-count">0 دولة</span></div>
+      <div class="stat-item"><span>عدد الدول في القائمة الرمادية:</span><span id="gray-count">0 دولة</span></div>
+      <div class="stat-item"><span>عدد الدول في القائمة السوداء:</span><span id="black-count">0 دولة</span></div>
+    </div>
+
+    <!-- قسم قوائم فاتف للرصد - التصميم الجديد -->
+    <div class="fatf-lists">
+      <h4 style="margin: 15px 0 10px 0; text-align: center; color: var(--text);">- قوائم فاتف للرصد -</h4>
+      <p style="font-size: 13px; color: #666; text-align: center; margin-bottom: 15px;">      <p style="font-size: 13px; color: #666; text-align: center; margin-bottom: 15px;">الولايات القضائية التي تراقبها مجموعة العمل المالي (FATF) بسبب وجود قصور في أنظمتها لمكافحة غسل الأموال وتمويل الإرهاب.</p>
+</p>
+      
+      <!-- القائمة الرمادية -->
+      <div class="fatf-list-section" id="gray-list-section">
+        <button class="fatf-list-header gray">
+          <div style="display: flex; align-items: center;">
+            <span class="list-count" id="gray-list-count">20</span>
+            <span>القائمة الرمادية (المراقبة المعززة)</span>
+          </div>
+          <svg class="fatf-list-icon" viewBox="0 0 24 24" width="16" height="16">
+            <path fill="currentColor" d="M7.41,8.58L12,13.17L16.59,8.58L18,10L12,16L6,10L7.41,8.58Z"/>
+          </svg>
+        </button>
+        <div class="fatf-list-content" id="gray-list-content">
+          <div style="padding: 12px 15px; background: #f8f9fa; border-bottom: 1px solid #e5e7eb;">
+            <p style="margin: 0; font-size: 13px; color: #666;">دول ملتزمة بمعالجة الثغرات في أنظمتها لمكافحة غسل الأموال وتمويل الإرهاب، وتخضع لمراقبة معززة.</p>
+          </div>
+          <!-- سيتم ملؤها بالبيانات -->
+        </div>
+      </div>
+      
+      <!-- القائمة السوداء -->
+      <div class="fatf-list-section" id="black-list-section">
+        <button class="fatf-list-header black">
+          <div style="display: flex; align-items: center;">
+            <span class="list-count" id="black-list-count">2</span>
+            <span>القائمة السوداء (الولايات القضائية عالية الخطورة)</span>
+          </div>
+          <svg class="fatf-list-icon" viewBox="0 0 24 24" width="16" height="16">
+            <path fill="currentColor" d="M7.41,8.58L12,13.17L16.59,8.58L18,10L12,16L6,10L7.41,8.58Z"/>
+          </svg>
+        </button>
+        <div class="fatf-list-content" id="black-list-content">
+          <div style="padding: 12px 15px; background: #f8f9fa; border-bottom: 1px solid #e5e7eb;">
+            <p style="margin: 0; font-size: 13px; color: #666;">دول ذات أنظمة ضعيفة لمكافحة غسل الأموال وتمويل الإرهاب، وتشكل مخاطر كبيرة على النظام المالي الدولي.</p>
+          </div>
+          <!-- سيتم ملؤها بالبيانات -->
+        </div>
+      </div>
+    </div>
+
+    <!-- قسم تعريفات المجموعات -->
+      <h4 style="margin: 15px 0 10px 0; text-align: center; color: var(--text);">- تعريفات عامة -</h4>
+
+
+    <div class="definitions">
+      <div class="definition-group">
+        <button class="definition-header">
+          <span>مجموعة العمل المالي (FATF)</span>
+          <svg class="definition-icon" viewBox="0 0 24 24" width="16" height="16">
+            <path fill="currentColor" d="M7.41,8.58L12,13.17L16.59,8.58L18,10L12,16L6,10L7.41,8.58Z"/>
+          </svg>
+        </button>
+        <div class="definition-content">
+          <p>مجموعة العمل المالي (FATF) هي منظمة حكومية دولية تأسست في عام 1989 بهدف وضع المعايير وتعزيز التنفيذ الفعال للإجراءات القانونية والتنظيمية لمكافحة غسل الأموال وتمويل الإرهاب وتمويل انتشار الأسلحة.</p>
+          <p><strong>المهام الرئيسية:</strong></p>
+          <ul>
+            <li>وضع معايير دولية لمكافحة غسل الأموال وتمويل الإرهاب</li>
+            <li>مراقبة تنفيذ الدول لهذه المعايير</li>
+            <li>تحديد الثغرات في الأنظمة المالية العالمية</li>
+            <li>تعزيز التدابير اللازمة لحماية النظام المالي الدولي</li>
+          </ul>
+        </div>
+      </div>
+      
+      <div class="definition-group">
+        <button class="definition-header">
+          <span>مجموعة الإيقمونت (Egmont Group)</span>
+          <svg class="definition-icon" viewBox="0 0 24 24" width="16" height="16">
+            <path fill="currentColor" d="M7.41,8.58L12,13.17L16.59,8.58L18,10L12,16L6,10L7.41,8.58Z"/>
+          </svg>
+        </button>
+        <div class="definition-content">
+          <p>مجموعة الإيقمونت هي شبكة عالمية من وحدات الاستخبارات المالية (FIUs) التي تتعاون لتحسين فعالية مكافحة غسل الأموال وتمويل الإرهاب من خلال تبادل المعلومات والتدريب.</p>
+          <p><strong>المهام الرئيسية:</strong></p>
+          <ul>
+            <li>تسهيل تبادل المعلومات المالية بين الدول الأعضاء</li>
+            <li>تطوير معايير مشتركة لوحدات الاستخبارات المالية</li>
+            <li>تقديم التدريب وبناء القدرات للأعضاء</li>
+            <li>تعزيز التعاون الدولي في مكافحة الجرائم المالية</li>
+          </ul>
+        </div>
+      </div>
+      
+      <div class="definition-group">
+        <button class="definition-header">
+          <span>منظمة المينا فاتف (MENAFATF)</span>
+          <svg class="definition-icon" viewBox="0 0 24 24" width="16" height="16">
+            <path fill="currentColor" d="M7.41,8.58L12,13.17L16.59,8.58L18,10L12,16L6,10L7.41,8.58Z"/>
+          </svg>
+        </button>
+        <div class="definition-content">
+          <p>منظمة المينا فاتف هي منظمة إقليمية تأسست في عام 2004 وتضم دول الشرق الأوسط وشمال أفريقيا، وتهدف إلى مكافحة غسل الأموال وتمويل الإرهاب من خلال تبني وتطبيق معايير مجموعة العمل المالي (FATF).</p>
+          <p><strong>المهام الرئيسية:</strong></p>
+          <ul>
+            <li>تبني وتطبيق توصيات FATF في منطقة الشرق الأوسط وشمال أفريقيا</li>
+            <li>تقييم امتثال الدول الأعضاء للممعايير الدولية</li>
+            <li>تقديم المساعدة الفنية وبناء القدرات للدول الأعضاء</li>
+            <li>تعزيز التعاون الإقليمي في مكافحة الجرائم المالية</li>
+          </ul>
+        </div>
+      </div>
+
+      <!-- تعريف القائمة الرمادية -->
+      <div class="definition-group">
+        <button class="definition-header">
+          <span>القائمة الرمادية (فاتف)</span>
+          <svg class="definition-icon" viewBox="0 0 24 24" width="16" height="16">
+            <path fill="currentColor" d="M7.41,8.58L12,13.17L16.59,8.58L18,10L12,16L6,10L7.41,8.58Z"/>
+          </svg>
+        </button>
+        <div class="definition-content">
+          <p>القائمة الرمادية لمجموعة العمل المالي (فاتف) تضم الدول التي أظهرت التزاماً سياسياً رفيع المستوى بالعمل مع فاتف لمعالجة الثغرات الاستراتيجية في أنظمتها الوطنية لمكافحة غسل الأموال وتمويل الإرهاب.</p>
+          <p><strong>خصائص الدول في القائمة الرمادية:</strong></p>
+          <ul>
+            <li>تخضع لمراقبة معززة من قبل فاتف</li>
+            <li>تلتزم بتنفيذ خطة عمل محددة زمنياً لمعالجة الثغرات</li>
+            <li>تقدم تقارير منتظمة عن التقدم المحرز</li>
+            <li>يمكن إزالتها من القائمة بعد معالجة جميع الثغرات</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <div class="search">
+      <input id="q" placeholder="ابحث باسم الدولة (مثال: السعودية)"/>
+      <button id="go">بحث</button>
+    </div>
+
+    <div class="mode">
+      <label>نمط التلوين:
+        <select id="mode">
+          <option value="all">جميع المنظمات</option>
+          <option value="fatf">فاتف فقط</option>
+          <option value="egmont">إيقمونت فقط</option>
+          <option value="menafatf">مينا فاتف فقط</option>
+          <option value="graylist">القائمة الرمادية</option>
+          <option value="blacklist">القائمة السوداء</option>
+        </select>
+      </label>
+    </div>
+
+    <div class="mode">
+      <label>التصفية حسب المنطقة:
+        <select id="region">
+          <option value="all">جميع المناطق</option>
+          <option value="الشرق الأوسط">الشرق الأوسط</option>
+          <option value="أوروبا">أوروبا</option>
+          <option value="آسيا">آسيا</option>
+          <option value="أمريكا الشمالية">أمريكا الشمالية</option>
+          <option value="أمريكا الجنوبية">أمريكا الجنوبية</option>
+          <option value="أفريقيا">أفريقيا</option>
+        </select>
+      </label>
+    </div>
+
+    <div class="credits">حقوق الإعداد محفوظة للإدارة العامة للتحريات المالية</div>
+  </aside>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script>
+    // ————— بيانات العضوية (مصَحّحة ومؤكدة) —————
+    // المينافاتف
+    const MENAFATF = new Set([
+      "الأردن","الإمارات العربية المتحدة","البحرين","تونس","الجزائر",
+      "جيبوتي","المملكة العربية السعودية","السودان","سوريا","الصومال",
+      "العراق","عُمان","فلسطين","قطر","الكويت","لبنان","ليبيا",
+      "مصر","المغرب","موريتانيا","اليمن"
+    ]);
+
+    // فاتف (مع إضافة المنظمتين الجديدتين)
+    const FATF = new Set([
+      "آيسلندا","أستراليا","ألمانيا","أيرلندا","إسبانيا","إسرائيل","إندونيسيا",
+      "إيطاليا","الأرجنتين","البرازيل","البرتغال","الدنمارك","السويد","الصين",
+      "المكسيك","المملكة العربية السعودية","المملكة المتحدة","النرويج","النمسا",
+      "الهند","الولايات المتحدة","اليابان","اليونان","بلجيكا","تركيا",
+      "جنوب أفريقيا","روسيا","سنغافورة","سويسرا","فرنسا","فنلندا","كندا",
+      "كوريا الجنوبية","لوكسمبورغ","ماليزيا","نيوزيلندا","هولندا","هونغ كونغ",
+      "المفوضية الأوروبية", "مجلس التعاون لدول الخليج العربية" // المنظمات المضافة
+    ]);
+
+    // عضوية فاتف الموقوفة (روسيا فقط حالياً)
+    const FATF_SUSPENDED = new Set(["روسيا"]);
+
+    // الإيقمونت – 182 عضو (بالعربي كما زوّدتني)
+    const EGMONT = new Set([
+      "تايلاند","تيمور الشرقية","توغو","ترينيداد وتوباغو","تونس","تركيا","تركمانستان",
+      "جزر توركس وكايكوس","أوغندا","أوكرانيا","الإمارات العربية المتحدة","المملكة المتحدة",
+      "الولايات المتحدة","أوروغواي","أوزبكستان","فانواتو","فنزويلا","جزر فيرجن البريطانية",
+      "زامبيا","زيمبابوي",
+
+      "الفلبين","بولندا","البرتغال","قطر","كوريا الجنوبية","رومانيا","روسيا",
+      "سانت كيتس ونيفيس","سانت لوسيا","سانت فنسنت والغرينادين","ساموا","سان مارينو",
+      "المملكة العربية السعودية","السنغال","صربيا","سيشيل","سيراليون","سنغافورة",
+      "سانت مارتن","سلوفاكيا","سلوفينيا","جزر سليمان","جنوب أفريقيا","إسبانيا",
+      "سريلانكا","السودان","سورينام","السويد","سويسرا","سوريا","تايوان",
+      "طاجيكستان","تنزانيا",
+
+      "ليتوانيا","لوكسمبورغ","ماكاو","ملاوي","ماليزيا","جزر المالديف","مالي","مالطا",
+      "جزر مارشال","موريشيوس","المكسيك","مولدوفا","موناكو","منغوليا","الجبل الأسود",
+      "المغرب","موزمبيق","ناميبيا","ناورو","نيبال","هولندا","نيوزيلندا","النيجر",
+      "نيجيريا","نيوي","مقدونيا الشمالية","النرويج","عُمان","فلسطين","بنما",
+      "بابوا غينيا الجديدة","باراغواي","بيرو",
+
+      "جبل طارق","اليونان","غرينادا","غواتيمالا","غيرنزي","غيانا","الفاتيكان",
+      "هندوراس","هونغ كونغ","المجر","آيسلندا","الهند","إندونيسيا","العراق",
+      "أيرلندا","جزيرة مان","إسرائيل","إيطاليا","جامايكا","اليابان","جيرزي",
+      "الأردن","كازاخستان","كينيا","كوسوفو","الكويت","قيرغيزستان","لاوس","لاتفيا",
+      "لبنان","ليسوتو","ليبيريا","ليختنشتاين",
+
+      "الكاميرون","كندا","الرأس الأخضر","جزر كايمان","تشاد","تشيلي","كولومبيا",
+      "الكونغو","جزر كوك","كوستاريكا","ساحل العاج","كرواتيا","كوبا","كوراساو",
+      "قبرص","جمهورية التشيك","الدنمارك","دومينيكا","جمهورية الدومينيكان","الإكوادور",
+      "مصر","السلفادور","غينيا الاستوائية","إستونيا","إثيوبيا","فيجي","فنلندا",
+      "فرنسا","الغابون","غامبيا","جورجيا","ألمانيا","غانا",
+
+      "ألبانيا","الجزائر","أندورا","أنغولا","أنغويلا","أنتيغوا وباربودا","الأرجنتين",
+      "أرمينيا","أروبا","أستراليا","النمسا","أذربيجان","الباهاما","البحرين",
+      "بنغلاديش","بربادوس","بيلاروسيا","بلجيكا","بليز","بنين","برمودا","بوتان",
+      "بوليفيا","البوسنة والهرسك","بوتسوانا","البرازيل","بروناي دار السلام",
+      "بلغاريا","بوركينا فاسو","كمبوديا"
+    ]);
+
+    // ————— القائمة الرمادية (محدثة وفقاً للقائمة المقدمة) —————
+    const FATF_GRAY_LIST = [
+      "الجزائر",
+      "أنغولا", 
+      "بوليفيا",
+      "بلغاريا",
+      "الكاميرون",
+      "ساحل العاج",
+      "جمهورية الكونغو الديمقراطية",
+      "هايتي",
+      "كينيا",
+      "جمهورية لاو الديمقراطية الشعبية",
+      "لبنان",
+      "موناكو",
+      "ناميبيا",
+      "نيبال",
+      "جنوب السودان",
+      "سوريا",
+      "فنزويلا",
+      "فيتنام",
+      "جزر العذراء البريطانية",
+      "اليمن"
+    ];
+
+    // ————— القائمة السوداء —————
+    const FATF_BLACK_LIST = [
+      "كوريا الشمالية",
+      "إيران"
+    ];
+
+    // ————— مناطق العالم —————
+    const REGIONS = {
+      "الشرق الأوسط": ["المملكة العربية السعودية", "الإمارات العربية المتحدة", "قطر", "الكويت", "عُمان", "البحرين", "اليمن", "الأردن", "لبنان", "سوريا", "العراق", "فلسطين", "مصر", "ليبيا", "السودان", "الجزائر", "المغرب", "تونس", "موريتانيا", "جيبوتي", "الصومال"],
+      "أوروبا": ["المملكة المتحدة", "فرنسا", "ألمانيا", "إيطاليا", "إسبانيا", "هولندا", "بلجيكا", "السويد", "النرويج", "الدنمارك", "فنلندا", "سويسرا", "النمسا", "البرتغال", "اليونان", "أيرلندا", "آيسلندا"],
+      "آسيا": ["الصين", "اليابان", "كوريا الجنوبية", "الهند", "إندونيسيا", "ماليزيا", "سنغافورة", "تايلاند", "الفلبين", "باكستان", "بنجلاديش"],
+      "أمريكا الشمالية": ["الولايات المتحدة", "كندا", "المكسيك"],
+      "أمريكا الجنوبية": ["البرازيل", "الأرجنتين", "تشيلي", "كولومبيا", "بيرو"],
+      "أفريقيا": ["جنوب أفريقيا", "نيجيريا", "كينيا", "غانا", "إثيوبيا", "تنزانيا"]
+    };
+
+    // ————— تحويل أسماء الحدود الإنجليزية إلى عربية —————
+    const EN2AR = {
+      // الدول المطلوبة
+      "Greenland": "جرينلاند",
+      "Angola": "أنغولا", 
+      "Myanmar": "ميانمار",
+      "Moldova": "جمهورية مولدوفا",
+      "Falkland Islands": "جزر فوكلاند",
+      "Turkey": "تركيا",
+      "Taiwan": "تايوان",
+      "Republic of Serbia": "جمهورية صربيا",
+      "Ukraine": "أوكرانيا",
+      "New Caledonia": "كاليدونيا الجديدة",
+      "Slovakia": "سلوفاكيا",
+      "Panama": "بنما",
+      "Philippines": "الفلبين",
+      "South Sudan": "جنوب السودان",
+      "Haiti": "هايتي",
+      "North Korea": "كوريا الشمالية",
+      "Iran": "إيران",
+
+      // الشرق الأوسط
+      "Saudi Arabia": "المملكة العربية السعودية",
+      "United Arab Emirates": "الإمارات العربية المتحدة",
+      "Bahrain": "البحرين",
+      "Qatar": "قطر",
+      "Kuwait": "الكويت",
+      "Oman": "عُمان",
+      "Jordan": "الأردن",
+      "Lebanon": "لبنان",
+      "Syria": "سوريا",
+      "Iraq": "العراق",
+      "West Bank": "فلسطين",
+      "West Bank and Gaza Strip": "فلسطين",
+      "Gaza Strip": "قطاع غزة",
+      "Palestine": "فلسطين",
+      "Yemen": "اليمن",
+      "Egypt": "مصر",
+      "Libya": "ليبيا",
+      "Sudan": "السودان",
+      "South Sudan": "جنوب السودان",
+      "Algeria": "الجزائر",
+      "Morocco": "المغرب",
+      "Tunisia": "تونس",
+      "Mauritania": "موريتانيا",
+      "Somalia": "الصومال",
+      "Djibouti": "جيبوتي",
+      "Israel": "إسرائيل",
+      "Iran": "إيران",
+      "Cyprus": "قبرص",
+      "Northern Cyprus": "قبرص الشمالية",
+
+      // دول أخرى مهمة
+      "United States": "الولايات المتحدة",
+      "United States of America": "الولايات المتحدة",
+      "United Kingdom": "المملكة المتحدة",
+      "UK": "المملكة المتحدة",
+      "China": "الصين",
+      "Russia": "روسيا",
+      "Japan": "اليابان",
+      "India": "الهند",
+      "Germany": "ألمانيا",
+      "France": "فرنسا",
+      "Italy": "إيطاليا",
+      "Spain": "إسبانيا",
+      "Canada": "كندا",
+      "Australia": "أستراليا",
+      "Brazil": "البرازيل",
+      "South Africa": "جنوب أفريقيا",
+      "Mexico": "المكسيك",
+
+      // أوروبا مختارة
+      "Sweden": "السويد",
+      "Switzerland": "سويسرا",
+      "Austria": "النمسا",
+      "Norway": "النرويج",
+      "Denmark": "الدنمارك",
+      "Finland": "فنلندا",
+      "Portugal": "البرتغال",
+      "Greece": "اليونان",
+      "Czech Republic": "جمهورية التشيك",
+      "Czechia": "جمهورية التشيك",
+      "Romania": "رومانيا",
+      "Hungary": "المجر",
+      "Bulgaria": "بلغاريا",
+      "Serbia": "صربيا",
+      "Croatia": "كرواتيا",
+      "Belarus": "بيلاروسيا",
+      "Poland": "بولندا",
+      "Netherlands": "هولندا",
+      "Belgium": "بلجيكا",
+      "Luxembourg": "لوكسمبورغ",
+      "Ireland": "أيرلندا",
+      "Iceland": "آيسلندا",
+      "Lithuania": "ليتوانيا",
+      "Latvia": "لاتفيا",
+      "Estonia": "إستونيا",
+      "North Macedonia": "مقدونيا الشمالية",
+      "Macedonia": "مقدونيا الشمالية",
+      "Bosnia and Herzegovina": "البوسنة والهرسك",
+      "Montenegro": "الجبل الأسود",
+      "Albania": "ألبانيا",
+      "Andorra": "أندورا",
+      "Monaco": "موناكو",
+      "Liechtenstein": "ليختنشتاين",
+      "San Marino": "سان مارينو",
+      "Holy See": "الفاتيكان",
+      "Holy See (Vatican City)": "الفاتيكان",
+      "Kosovo": "كوسوفو",
+      "Georgia": "جورجيا",
+      "Armenia": "أرمينيا",
+      "Azerbaijan": "أذربيجان",
+      "Gibraltar": "جبل طارق",
+      "Guernsey": "غيرنزي",
+      "Jersey": "جيرزي",
+      "Isle of Man": "جزيرة مان",
+
+      // آسيا
+      "Pakistan": "باكستان",
+      "Afghanistan": "أفغانستان",
+      "Bangladesh": "بنغلاديش",
+      "Sri Lanka": "سريلانكا",
+      "Nepal": "نيبال",
+      "Bhutan": "بوتان",
+      "Maldives": "جزر المالديف",
+      "Mongolia": "منغوليا",
+      "North Korea": "كوريا الشمالية",
+      "Korea, Democratic People's Republic of": "كوريا الشمالية",
+      "South Korea": "كوريا الجنوبية",
+      "Korea, Republic of": "كوريا الجنوبية",
+      "Vietnam": "فيتنام",
+      "Viet Nam": "فيتنام",
+      "Laos": "لاوس",
+      "Lao PDR": "لاوس",
+      "Cambodia": "كمبوديا",
+      "Thailand": "تايلاند",
+      "Malaysia": "ماليزيا",
+      "Singapore": "سنغافورة",
+      "Indonesia": "إندونيسيا",
+      "Philippines": "الفلبين",
+      "Brunei": "بروناي",
+      "Brunei Darussalam": "بروناي دار السلام",
+      "East Timor": "تيمور الشرقية",
+      "Timor-Leste": "تيمور الشرقية",
+      "Kazakhstan": "كازاخستان",
+      "Kyrgyz Republic": "قيرغيزستان",
+      "Kyrgyzstan": "قيرغيزستان",
+      "Uzbekistan": "أوزبكستان",
+      "Turkmenistan": "تركمانستان",
+      "Tajikistan": "طاجيكستان",
+      "Fiji": "فيجي",
+      "Macau": "ماكاو",
+      "Macao": "ماكاو",
+      "Hong Kong": "هونغ كونغ",
+
+      // أفريقيا
+      "Nigeria": "نيجيريا",
+      "Ghana": "غانا",
+      "Kenya": "كينيا",
+      "Tanzania": "تنزانيا",
+      "United Republic of Tanzania": "تنزانيا",
+      "Uganda": "أوغندا",
+      "Rwanda": "رواندا",
+      "Burundi": "بوروندي",
+      "Ethiopia": "إثيوبيا",
+      "Eritrea": "إريتريا",
+      "Cameroon": "الكاميرون",
+      "Côte d'Ivoire": "ساحل العاج",
+      "Ivory Coast": "ساحل العاج",
+      "Senegal": "السنغال",
+      "Mali": "مالي",
+      "Niger": "النيجر",
+      "Chad": "تشاد",
+      "Central African Republic": "جمهورية أفريقيا الوسطى",
+      "Gabon": "الغابون",
+      "Equatorial Guinea": "غينيا الاستوائية",
+      "Guinea": "غينيا",
+      "Guinea-Bissau": "غينيا بيساو",
+      "Sierra Leone": "سيراليون",
+      "Liberia": "ليبيريا",
+      "Burkina Faso": "بوركينا فاسو",
+      "Togo": "توغو",
+      "Benin": "بنين",
+      "Botswana": "بوتسوانا",
+      "Namibia": "ناميبيا",
+      "Lesotho": "ليسوتو",
+      "Eswatini": "إسواتيني",
+      "Swaziland": "سوازيلاند",
+      "Madagascar": "مدغشقر",
+      "Mozambique": "موزمبيق",
+      "Malawi": "ملاوي",
+      "Zambia": "زامبيا",
+      "Zimbabwe": "زيمبابوي",
+      "Cape Verde": "الرأس الأخضر",
+      "Cabo Verde": "الرأس الأخضر",
+      "Mauritius": "موريشيوس",
+      "Seychelles": "سيشيل",
+      "Comoros": "جزر القمر",
+      "São Tomé and Príncipe": "ساو تومي وبرينسيبي",
+      "The Gambia": "غامبيا",
+      "Gambia": "غامبيا",
+      "Congo": "الكونغو",
+      "Republic of the Congo": "الكونغو",
+      "Democratic Republic of the Congo": "جمهورية الكونغو الديمقراطية",
+
+      // الأمريكتان
+      "Argentina": "الأرجنتين",
+      "Uruguay": "أوروغواي",
+      "Paraguay": "باراغواي",
+      "Chile": "تشيلي",
+      "Bolivia": "بوليفيا",
+      "Peru": "بيرو",
+      "Colombia": "كولومبيا",
+      "Venezuela": "فنزويلا",
+      "Ecuador": "الإكوادور",
+      "Guatemala": "غواتيمالا",
+      "Belize": "بليز",
+      "Costa Rica": "كوستاريكا",
+      "Panama": "بنما",
+      "Honduras": "هندوراس",
+      "El Salvador": "السلفادور",
+      "Nicaragua": "نيكاراغوا",
+      "Dominican Republic": "جمهورية الدومينيكان",
+      "Cuba": "كوبا",
+      "Haiti": "هايتي",
+      "Jamaica": "جامايكا",
+      "Bahamas": "الباهاما",
+      "Barbados": "بربادوس",
+      "Trinidad and Tobago": "ترينيداد وتوباغو",
+      "Guyana": "غيانا",
+      "Suriname": "سورينام",
+      "Dominica": "دومينيكا",
+      "Saint Lucia": "سانت لوسيا",
+      "Saint Kitts and Nevis": "سانت كيتس ونيفيس",
+      "Saint Vincent and the Grenadines": "سانت فنسنت والغرينادين",
+      "Antigua and Barbuda": "أنتيغوا وباربودا",
+      "Grenada": "غرينادا",
+      "Aruba": "أروبا",
+      "Curaçao": "كوراساو",
+      "British Virgin Islands": "جزر العذراء البريطانية",
+      "Bermuda": "برمودا",
+      "Cayman Islands": "جزر كايمان",
+
+      // أوقيانوسيا
+      "Australia": "أستراليا",
+      "New Zealand": "نيوزيلندا",
+      "Papua New Guinea": "بابوا غينيا الجديدة",
+      "Solomon Islands": "جزر سليمان",
+      "Vanuatu": "فانواتو",
+      "Samoa": "ساموا",
+      "Tonga": "تونغا",
+      "Kiribati": "كيريباتي",
+      "Micronesia": "ميكرونيزيا",
+      "Marshall Islands": "جزر مارشال",
+      "Nauru": "ناورو",
+      "Niue": "نيوي",
+      "Cook Islands": "جزر كوك",
+      "Tuvalu": "توفالو",
+      "Fiji": "فيجي"
+    };
+
+    // ————— المتغيرات العامة —————
+    let currentMode = "all";
+    let layer;
+
+    // ————— وظائف المساعدة —————
+    function showNotification(message, duration = 3000) {
+      const notification = document.getElementById('notification');
+      notification.textContent = message;
+      notification.classList.add('show');
+      
+      setTimeout(() => {
+        notification.classList.remove('show');
+      }, duration);
+    }
+
+    function showLoading(show) {
+      document.getElementById('loadingIndicator').style.display = show ? 'block' : 'none';
+    }
+
+    // ————— تحسينات التمرير للآيباد —————
+    function setupTouchScrolling() {
+      // تمكين التمرير السلس على الأجهزة التي تعمل باللمس
+      document.querySelectorAll('.countries-list, .panel, .fatf-list-content, .definition-content').forEach(element => {
+        element.style.webkitOverflowScrolling = 'touch';
+        element.style.overflowScrolling = 'touch';
+      });
+      
+      // تحسين الأداء للعناصر المتحركة
+      document.querySelectorAll('.countries-grid, .fatf-list-content, .definition-content').forEach(element => {
+        element.style.transform = 'translateZ(0)';
+      });
+    }
+
+    // ————— وظائف الإحصائيات —————
+    function updateStatistics() {
+      let twoCount = 0;
+      let threeCount = 0;
+      
+      // حساب الدول في مجموعتين والمجموعات الثلاث
+      const allCountries = new Set([...FATF, ...EGMONT, ...MENAFATF]);
+      
+      allCountries.forEach(country => {
+          const inF = FATF.has(country) && !FATF_SUSPENDED.has(country);
+          const inE = EGMONT.has(country);
+          const inM = MENAFATF.has(country);
+          const count = (inF?1:0) + (inE?1:0) + (inM?1:0);
+          
+          if (count === 2) twoCount++;
+          if (count === 3) threeCount++;
+      });
+      
+      // تحديث الإحصائيات في الواجهة
+      document.getElementById('fatf-count').textContent = `${FATF.size} دولة`;
+      document.getElementById('egmont-count').textContent = `${EGMONT.size} دولة`;
+      document.getElementById('mena-count').textContent = `${MENAFATF.size} دولة`;
+      document.getElementById('two-count').textContent = `${twoCount} دولة`;
+      document.getElementById('three-count').textContent = `${threeCount} دولة`;
+      document.getElementById('gray-count').textContent = `${FATF_GRAY_LIST.length} دولة`;
+      document.getElementById('black-count').textContent = `${FATF_BLACK_LIST.length} دولة`;
+      
+      // تحديث عداد القوائم
+      document.getElementById('gray-list-count').textContent = FATF_GRAY_LIST.length;
+      document.getElementById('black-list-count').textContent = FATF_BLACK_LIST.length;
+    }
+
+    // ————— عرض القوائم الرمادية والسوداء - التصميم الجديد —————
+    function displayFatfLists() {
+      const grayContainer = document.getElementById('gray-list-content');
+      const blackContainer = document.getElementById('black-list-content');
+      
+      // عرض القائمة الرمادية (بدون تاريخ)
+      grayContainer.innerHTML += FATF_GRAY_LIST.map(item => `
+        <div class="list-item" data-country="${item}">
+          <div class="list-item-header">
+            <div class="list-item-title">${item}</div>
+          </div>
+        </div>
+      `).join('');
+      
+      // عرض القائمة السوداء
+      blackContainer.innerHTML += FATF_BLACK_LIST.map(item => `
+        <div class="list-item" data-country="${item}">
+          <div class="list-item-header">
+            <div class="list-item-title">${item}</div>
+          </div>
+        </div>
+      `).join('');
+      
+      // إضافة مستمعي الأحداث لعناصر القوائم
+      document.querySelectorAll('#gray-list-content .list-item, #black-list-content .list-item').forEach(item => {
+        item.addEventListener('click', function() {
+          const countryName = this.getAttribute('data-country');
+          searchAndHighlightCountry(countryName);
+        });
+      });
+    }
+
+    // ————— عرض قوائم الدول في الأسفل —————
+    function displayCountriesLists() {
+      const container = document.getElementById('countriesList');
+      const fatfSorted = Array.from(FATF).sort();
+      const egmontSorted = Array.from(EGMONT).sort();
+      const menafatfSorted = Array.from(MENAFATF).sort();
+      const graySorted = FATF_GRAY_LIST.sort();
+      const blackSorted = FATF_BLACK_LIST.sort();
+
+      container.innerHTML = `
+        <div class="countries-section">
+          <div class="section-title fatf">
+            <span>مجموعة العمل المالي (فاتف) - ${FATF.size} دولة</span>
+            <svg class="section-icon" viewBox="0 0 24 24" width="16" height="16">
+              <path fill="currentColor" d="M7.41,8.58L12,13.17L16.59,8.58L18,10L12,16L6,10L7.41,8.58Z"/>
+            </svg>
+          </div>
+          <div class="countries-grid">
+            ${fatfSorted.map(c => {
+              const badges = [];
+              if (FATF.has(c)) badges.push('<span class="badge fatf"></span>');
+              if (EGMONT.has(c)) badges.push('<span class="badge egmont"></span>');
+              if (MENAFATF.has(c)) badges.push('<span class="badge mena"></span>');
+              
+              return `<div class="country-item fatf" data-country="${c}">
+                <span>${c}</span>
+                <div class="country-badges">${badges.join('')}</div>
+              </div>`;
+            }).join('')}
+          </div>
+        </div>
+
+        <div class="countries-section">
+          <div class="section-title egmont">
+            <span>مجموعة الإيقمونت - ${EGMONT.size} دولة</span>
+            <svg class="section-icon" viewBox="0 0 24 24" width="16" height="16">
+              <path fill="currentColor" d="M7.41,8.58L12,13.17L16.59,8.58L18,10L12,16L6,10L7.41,8.58Z"/>
+            </svg>
+          </div>
+          <div class="countries-grid">
+            ${egmontSorted.map(c => {
+              const badges = [];
+              if (FATF.has(c)) badges.push('<span class="badge fatf"></span>');
+              if (EGMONT.has(c)) badges.push('<span class="badge egmont"></span>');
+              if (MENAFATF.has(c)) badges.push('<span class="badge mena"></span>');
+              
+              return `<div class="country-item egmont" data-country="${c}">
+                <span>${c}</span>
+                <div class="country-badges">${badges.join('')}</div>
+              </div>`;
+            }).join('')}
+          </div>
+        </div>
+
+        <div class="countries-section">
+          <div class="section-title mena">
+            <span>منظمة المينافاتف - ${MENAFATF.size} دولة</span>
+            <svg class="section-icon" viewBox="0 0 24 24" width="16" height="16">
+              <path fill="currentColor" d="M7.41,8.58L12,13.17L16.59,8.58L18,10L12,16L6,10L7.41,8.58Z"/>
+            </svg>
+          </div>
+          <div class="countries-grid">
+            ${menafatfSorted.map(c => {
+              const badges = [];
+              if (FATF.has(c)) badges.push('<span class="badge fatf"></span>');
+              if (EGMONT.has(c)) badges.push('<span class="badge egmont"></span>');
+              if (MENAFATF.has(c)) badges.push('<span class="badge mena"></span>');
+              
+              return `<div class="country-item mena" data-country="${c}">
+                <span>${c}</span>
+                <div class="country-badges">${badges.join('')}</div>
+              </div>`;
+            }).join('')}
+          </div>
+        </div>
+
+        <div class="countries-section">
+          <div class="section-title gray-list">
+            <span>القائمة الرمادية (فاتف) - ${FATF_GRAY_LIST.length} دولة</span>
+            <svg class="section-icon" viewBox="0 0 24 24" width="16" height="16">
+              <path fill="currentColor" d="M7.41,8.58L12,13.17L16.59,8.58L18,10L12,16L6,10L7.41,8.58Z"/>
+            </svg>
+          </div>
+          <div class="countries-grid">
+            ${graySorted.map(c => {
+              return `<div class="country-item gray-list" data-country="${c}">
+                <span>${c}</span>
+                <div class="country-badges">
+                  <span class="badge gray-list"></span>
+                </div>
+              </div>`;
+            }).join('')}
+          </div>
+        </div>
+
+        <div class="countries-section">
+          <div class="section-title black-list">
+            <span>القائمة السوداء (فاتف) - ${FATF_BLACK_LIST.length} دولة</span>
+            <svg class="section-icon" viewBox="0 0 24 24" width="16" height="16">
+              <path fill="currentColor" d="M7.41,8.58L12,13.17L16.59,8.58L18,10L12,16L6,10L7.41,8.58Z"/>
+            </svg>
+          </div>
+          <div class="countries-grid">
+            ${blackSorted.map(c => {
+              return `<div class="country-item black-list" data-country="${c}">
+                <span>${c}</span>
+                <div class="country-badges">
+                  <span class="badge black-list"></span>
+                </div>
+              </div>`;
+            }).join('')}
+          </div>
+        </div>
+      `;
+
+      // إضافة مستمعي الأحداث لعناصر الدول
+      document.querySelectorAll('.country-item').forEach(item => {
+        item.addEventListener('click', function() {
+          const countryName = this.getAttribute('data-country');
+          searchAndHighlightCountry(countryName);
+        });
+      });
+
+      // إضافة مستمعي الأحداث للأقسام المنزلقة
+      document.querySelectorAll('.section-title').forEach(title => {
+        title.addEventListener('click', function() {
+          const section = this.parentNode;
+          section.classList.toggle('active');
+        });
+      });
+    }
+
+    // ————— الألوان والـ popup —————
+    function colorFor(arName){
+      const inF = FATF.has(arName) && !FATF_SUSPENDED.has(arName);
+      const inE = EGMONT.has(arName);
+      const inM = MENAFATF.has(arName);
+      
+      // التحقق من القوائم الرمادية والسوداء
+      const inGrayList = FATF_GRAY_LIST.includes(arName);
+      const inBlackList = FATF_BLACK_LIST.includes(arName);
+      
+      let color = getComputedStyle(document.documentElement).getPropertyValue('--none').trim();
+      const count = (inF?1:0) + (inE?1:0) + (inM?1:0);
+
+      if(currentMode==="fatf") return inF ? getComputedStyle(document.documentElement).getPropertyValue('--fatf').trim() : color;
+      if(currentMode==="egmont") return inE ? getComputedStyle(document.documentElement).getPropertyValue('--egmont').trim() : color;
+      if(currentMode==="menafatf") return inM ? getComputedStyle(document.documentElement).getPropertyValue('--mena').trim() : color;
+      if(currentMode==="graylist") return inGrayList ? getComputedStyle(document.documentElement).getPropertyValue('--gray-list').trim() : color;
+      if(currentMode==="blacklist") return inBlackList ? getComputedStyle(document.documentElement).getPropertyValue('--black-list').trim() : color;
+
+      // إعطاء أولوية للقوائم الرمادية والسوداء
+      if(inBlackList) return getComputedStyle(document.documentElement).getPropertyValue('--black-list').trim();
+      if(inGrayList) return getComputedStyle(document.documentElement).getPropertyValue('--gray-list').trim();
+      if(count===3) return getComputedStyle(document.documentElement).getPropertyValue('--three').trim();
+      if(count===2) return getComputedStyle(document.documentElement).getPropertyValue('--two').trim();
+      if(inF) return getComputedStyle(document.documentElement).getPropertyValue('--fatf').trim();
+      if(inE) return getComputedStyle(document.documentElement).getPropertyValue('--egmont').trim();
+      if(inM) return getComputedStyle(document.documentElement).getPropertyValue('--mena').trim();
+      return color;
+    }
+
+    function popupHtml(arName){
+      const inF = FATF.has(arName);
+      const isSusp = FATF_SUSPENDED.has(arName);
+      const inE = EGMONT.has(arName);
+      const inM = MENAFATF.has(arName);
+      
+      // التحقق من القوائم الرمادية والسوداء
+      const inGrayList = FATF_GRAY_LIST.includes(arName);
+      const inBlackList = FATF_BLACK_LIST.includes(arName);
+
+      let html = `<div style="min-width:240px"><strong style="font-size:1.05rem">${arName}</strong><br>`;
+
+      // فاتف مع الربط بالقوائم الرمادية والسوداء
+      if(inF && isSusp) {
+        html += "⚠️ فاتف: العضوية معلّقة<br>";
+      } else if(inF) {
+        html += `✅ عضو في مجموعة العمل المالي (فاتف)<br>`;
+      } else {
+        html += "❌ غير عضو في مجموعة العمل المالي (فاتف)<br>";
+      }
+
+      // القائمة الرمادية (مرتبطة بفاتف)
+      if(inGrayList) {
+        html += `<div style="margin: 8px 0; padding: 8px; background: #fff3e0; border-right: 3px solid var(--gray-list); border-radius: 4px;">
+          <strong>📋 القائمة الرمادية (فاتف)</strong>
+        </div>`;
+      }
+
+      // القائمة السوداء (مرتبطة بفاتف)
+      if(inBlackList) {
+        html += `<div style="margin: 8px 0; padding: 8px; background: #ffebee; border-right: 3px solid var(--black-list); border-radius: 4px;">
+          <strong>🚫 القائمة السوداء (فاتف)</strong>
+        </div>`;
+      }
+
+      // الإيقمونت
+      if(inE){
+        html += `✅ عضو في مجموعة الإيقمونت<br>`;
+      } else {
+        html += "❌ غير عضو في مجموعة الإيقمونت<br>";
+      }
+
+      // مينا فاتف
+      if(inM){
+        html += `✅ عضو في منظمة المينا فاتف<br>`;
+      } else {
+        html += "❌ غير عضو في منظمة المينا فاتف<br>";
+      }
+
+      html += "</div>";
+      return html;
+    }
+
+    // ————— البحث وإبراز الدولة —————
+    function searchAndHighlightCountry(countryName) {
+      let found = null;
+      
+      layer.eachLayer(l => {
+        const n = arFromFeature(l.feature);
+        if(n === countryName) {
+          found = l;
+        }
+      });
+      
+      if(found){
+        map.fitBounds(found.getBounds(), {maxZoom: 5, padding: [20, 20]});
+        found.openPopup();
+        
+        // إضافة تأثير تمييز
+        found.setStyle({weight: 3, fillOpacity: .95, color: "#ff6b00"});
+        setTimeout(() => {
+          found.setStyle({weight: 1, fillOpacity: .82, color: "#fff"});
+        }, 3000);
+        
+      } else {
+        showNotification('لم يتم العثور على الدولة على الخريطة');
+      }
+    }
+
+    // ————— إنشاء الخريطة —————
+    const map = L.map('map',{
+      attributionControl: false,
+      zoomControl: true,
+      tap: false
+    }).setView([22, 15], 2);
+
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{
+      maxZoom: 6,
+      minZoom: 1
+    }).addTo(map);
+
+    // ————— تحميل الحدود —————
+    showLoading(true);
+    
+    fetch('https://raw.githubusercontent.com/johan/world.geo.json/master/countries.geo.json')
+      .then(r=>{
+        if(!r.ok) throw new Error('فشل في تحميل البيانات');
+        return r.json();
+      })
+      .then(geo=>{
+        layer = L.geoJSON(geo,{
+          style: f => ({
+            weight: 1,
+            color: "#fff",
+            opacity: 1,
+            fillColor: colorFor(arFromFeature(f)),
+            fillOpacity: .82
+          }),
+          onEachFeature: (f, l) => {
+            const name = arFromFeature(f);
+            l.bindPopup(popupHtml(name));
+            l.on("mouseover", () => l.setStyle({weight: 2, fillOpacity: .92, color: "#666"}));
+            l.on("mouseout", () => l.setStyle({weight: 1, fillOpacity: .82, color: "#fff"}));
+            l.on('click', function(e) {
+              L.DomEvent.stopPropagation(e);
+            });
+          }
+        }).addTo(map);
+
+        // البحث المتقدم
+        document.getElementById('go').addEventListener('click', function(){
+          const term = (document.getElementById('q').value || "").trim();
+          if(!term) {
+            showNotification("يرجى إدخال اسم دولة للبحث");
+            return;
+          }
+          
+          searchAndHighlightCountry(term);
+        });
+
+        // البحث عند الضغط على Enter
+        document.getElementById('q').addEventListener('keypress', function(e) {
+          if (e.key === 'Enter') {
+            document.getElementById('go').click();
+          }
+        });
+
+        // نمط التلوين
+        document.getElementById('mode').addEventListener('change', function(e){
+          currentMode = e.target.value;
+          layer.setStyle(f => ({
+            weight: 1,
+            color: "#fff",
+            opacity: 1,
+            fillColor: colorFor(arFromFeature(f)),
+            fillOpacity: .82
+          }));
+        });
+
+        // التصفية حسب المنطقة
+        document.getElementById('region').addEventListener('change', function(e) {
+          const region = e.target.value;
+          if(region === 'all') {
+            layer.setStyle(f => ({
+              weight: 1,
+              color: "#fff",
+              opacity: 1,
+              fillColor: colorFor(arFromFeature(f)),
+              fillOpacity: .82
+            }));
+          } else {
+            layer.setStyle(f => {
+              const name = arFromFeature(f);
+              const inRegion = REGIONS[region].includes(name);
+              return {
+                weight: inRegion ? 2 : 1,
+                color: "#fff",
+                opacity: 1,
+                fillColor: inRegion ? colorFor(name) : '#f0f0f0',
+                fillOpacity: inRegion ? .82 : .3
+              };
+            });
+          }
+        });
+
+        // زر استعادة الحجم الطبيعي
+        document.getElementById('resetZoom').addEventListener('click', function() {
+          map.setView([22, 15], 2);
+          showNotification('تم استعادة الحجم الطبيعي للخريطة');
+        });
+
+        // تطبيق تحسينات التمرير للآيباد
+        setupTouchScrolling();
+        
+        // عرض قوائم الدول بعد تحميل الخريطة
+        displayCountriesLists();
+        
+        // عرض القوائم الرمادية والسوداء
+        displayFatfLists();
+       
+        // تحديث الإحصائيات
+        updateStatistics();
+      
+        showLoading(false);
+        showNotification('تم تحميل الخريطة والبيانات بنجاح', 2000);
+      })
+      .catch(e => {
+        console.error('Error:', e);
+        showNotification("تعذّر تحميل طبقة الحدود. تحقّق من اتصال الإنترنت.");
+        showLoading(false);
+      });
+
+    // ————— تحويل الاسم من خصائص الخريطة إلى عربي —————
+    function arFromFeature(f){
+      const en = (f.properties && (f.properties.ADMIN || f.properties.name || f.properties.NAME)) || "";
+      return EN2AR[en] || en;
+    }
+
+    // ————— منطق إظهار/إخفاء اللوحة —————
+    const panel = document.querySelector('.panel');
+    const toggleBtn = document.getElementById('togglePanel');
+    let panelHidden = false;
+
+    toggleBtn.addEventListener('click', () => {
+      panelHidden = !panelHidden;
+      panel.classList.toggle('hidden', panelHidden);
+      toggleBtn.textContent = panelHidden ? 'إظهار القائمة' : 'إخفاء القائمة';
+    });
+
+    // ————— منطق فتح/إغلاق تعريفات المجموعات —————
+    document.querySelectorAll('.definition-header').forEach(header => {
+      header.addEventListener('click', () => {
+        const group = header.parentNode;
+        group.classList.toggle('active');
+      });
+    });
+
+    // ————— منطق فتح/إغلاق قوائم فاتف - التصميم الجديد —————
+    document.querySelectorAll('.fatf-list-header').forEach(header => {
+      header.addEventListener('click', () => {
+        const section = header.parentNode;
+        section.classList.toggle('active');
+        
+        // إغلاق الأقسام الأخرى عند فتح قسم جديد
+        if (section.classList.contains('active')) {
+          document.querySelectorAll('.fatf-list-section').forEach(otherSection => {
+            if (otherSection !== section && otherSection.classList.contains('active')) {
+              otherSection.classList.remove('active');
+            }
+          });
+        }
+      });
+    });
+  </script>
+</body>
+</html>
